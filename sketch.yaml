@@ -6,7 +6,6 @@ profiles:
     platforms:
       ## arduino-cli core install esp32
       - platform: esp32:esp32 (3.3.12)
-    libraries:
-      - SD (1.3.0)
+    libraries: []
 
 default_profile: default
