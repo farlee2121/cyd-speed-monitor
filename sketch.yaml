@@ -6,6 +6,7 @@ profiles:
     platforms:
       ## arduino-cli core install esp32
       - platform: esp32:esp32 (3.3.12)
-    libraries: []
+    libraries: 
+      - TFT_eSPI (2.5.43)
 
 default_profile: default
