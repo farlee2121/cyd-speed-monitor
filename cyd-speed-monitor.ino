@@ -1,9 +1,6 @@
 #include <TFT_eSPI.h>
 #include <LD2451.hpp>
-// #include <Arduino.h>
-#include <SoftwareSerial.h>
 
-// #define radarBaudRate 115200
 
 // Q: Is there a way to get screen dimensions programmatically? Maybe once I look into LVGL
 #define screenWidth 320
@@ -13,7 +10,7 @@ using namespace esphome::ld245x;
 
 #define P5RX 3
 #define P5TX 1
-HardwareSerial ld2451Serial = Serial0;
+#define ld2451Serial Serial2
 #define CN1RX 22
 #define CN1TX 27
 
@@ -27,7 +24,6 @@ TFT_eSPI tft = TFT_eSPI();
 void setup() {
   Serial.begin(LD2451_SERIAL_SPEED); 
   while(!Serial);
-  Serial.println("Hello serial");
   
   // Start the tft display and set it to black
   tft.init();
@@ -42,21 +38,18 @@ void setup() {
   tft.drawString("Hello", x, y, fontNum); // Left Aligned
   x = screenWidth / 2;
   // y += 16;
-
+  ld2451Serial.begin(LD2451_SERIAL_SPEED);
   ld2451.begin(ld2451Serial);
-  LOG_INFO_FTS("point 3\n");
   ld2451.beginConfigurationSession();
   ld2451.queryFirmwareVersion();
   ld2451.queryMacAddress();
   ld2451.endConfigurationSession();
-  // LOG_INFO_FTS("point 4\n");
 
 
   LOG_INFO_FTS("Sensor name: '%s'\n", ld2451.getNameString());
   LOG_INFO_FTS("Firmware value: '%s'\n", ld2451.getFirmwareString());
   LOG_INFO_FTS("MacAddress value: '%s'\n", ld2451.getMacAddressString());
-  LOG_INFO_FTS("Print after config values]\n");
-
+  
   tft.setTextColor(TFT_BLUE, TFT_BLACK);
   tft.drawCentreString(ld2451.getNameString(), x, y, fontNum);
   y += 16;
@@ -76,7 +69,7 @@ void loop() {
     while(0<sensor_got_valid_targets--) {
       auto target = ld2451.getTarget(sensor_got_valid_targets);
       tft.drawCentreString(target.format(), screenWidth/2, screenHeight/2, fontNum);
-      // Serial.println(target.format().c_str());
+      Serial.println(target.format().c_str());
     }
   }
   else{
