@@ -10,14 +10,17 @@ using namespace esphome::ld245x;
 
 #define P5RX 3
 #define P5TX 1
-#define ld2451Serial Serial2
 #define CN1RX 22
 #define CN1TX 27
 
-// EspSoftwareSerial::UART ld2451Serial;
+#ifdef CYD2USB
+  #define ld2451Serial Serial0
+#elifdef PICO2350
+  #define ld2451Serial Serial2
+  #define screenHeight 172
+#endif
 
 LD2451 ld2451;
-
 TFT_eSPI tft = TFT_eSPI();
 #define fontNum 2
 
@@ -38,7 +41,11 @@ void setup() {
   tft.drawString("Hello", x, y, fontNum); // Left Aligned
   x = screenWidth / 2;
   // y += 16;
-  ld2451Serial.begin(LD2451_SERIAL_SPEED);
+  #ifdef CYD2USB
+    ld2451Serial.begin(LD2451_SERIAL_SPEED, SERIAL_8N1, P5RX, P5TX);
+  #else
+    ld2451Serial.begin(LD2451_SERIAL_SPEED);
+  #endif
   ld2451.begin(ld2451Serial);
   ld2451.beginConfigurationSession();
   ld2451.queryFirmwareVersion();
