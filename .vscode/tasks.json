@@ -5,8 +5,7 @@
     "tasks": [
         {
             "label": "compile",
-            "type": "shell",
-            "command": "arduino-cli compile",
+            "command": "${command:platformio-ide.build}",
             "presentation": {
                 "echo": true,
                 "reveal": "silent",
