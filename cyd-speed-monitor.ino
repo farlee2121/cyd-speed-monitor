@@ -1,8 +1,6 @@
 #include <TFT_eSPI.h>
 #include <LD2451.hpp>
 #include <SD.h>
-#include <SdFat.h>
-
 
 
 // Q: Is there a way to get screen dimensions programmatically? Maybe once I look into LVGL
@@ -26,8 +24,6 @@ using namespace esphome::ld245x;
 LD2451 ld2451;
 TFT_eSPI tft = TFT_eSPI();
 File logFile;
-SdFat sd;
-// SdFile logFile;
 #define fontNum 2
 
 void setup() {
