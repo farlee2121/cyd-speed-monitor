@@ -2,6 +2,9 @@
 #include <LD2451.hpp>
 #include <SD.h>
 #include <SPI.h>
+#include <WiFi.h>
+#include <time.h>
+#include <esp_heap_caps.h>
 #include <lvgl.h>
 
 // ============================ CYD2USB (ESP32) ============================
@@ -12,12 +15,35 @@
 // Requires in platformio.ini:
 //   lib_deps:  bodmer/TFT_eSPI@^2.5.43
 //              lvgl/lvgl@^9.3.0
-//   build_flags: -DLV_CONF_SKIP -DLV_COLOR_DEPTH=16 -DLV_FONT_MONTSERRAT_24=1
+//   build_flags: -DLV_CONF_SKIP -DLV_COLOR_FORMAT_DEFAULT=LV_COLOR_FORMAT_RGB565
+//                -DLV_FONT_MONTSERRAT_24=1
 //
 // Architecture note: LVGL renders into drawBuf1/drawBuf2 and calls
 // disp_flush(); disp_flush pushes those pixels to the panel through TFT_eSPI.
 // TFT_eSPI is the hardware layer -- it must stay. LVGL never touches the
 // panel itself.
+//
+// RAM note: the draw buffers are allocated from the heap at runtime
+// (heap_caps_malloc, DMA-capable) rather than as static arrays. Static
+// placement overflows the ESP32's dram0 segment once the WiFi stack's
+// static footprint is included.
+//
+// WiFi credentials: read from a file named "wifi.txt" in the SD card root,
+// two lines, no quotes:
+//     line 1: SSID
+//     line 2: password
+// (Windows Notepad-style CRLF line endings are handled.) If the file or SD
+// card is missing, time sync is skipped and ms-only timestamps are logged.
+// Keeping secrets on the removable card also keeps them out of the firmware
+// binary, which is convenient when sharing the project.
+//
+// Timestamping: the board has no RTC, so time comes from NTP over WiFi.
+// The sketch syncs once at boot, then re-syncs every RESYNC_INTERVAL_MS
+// (see below) to cancel the internal clock's drift. During a (bounded,
+// ~15 s worst-case) sync the loop blocks, so a couple of radar frames are
+// skipped -- the log is simply missing those lines, not corrupted.
+// WiFi is off between syncs. The on-screen clock (bottom-centre) shows UTC;
+// it matches the timestamps written to speed.log.
 //
 // Wiring:
 //   SD:     default VSPI pins (SCK=18, MISO=19, MOSI=23, CS=5).
@@ -34,15 +60,24 @@ using namespace esphome::ld245x;
 #define RADAR_TX 27   // radar RX -> this pin (CN1 header, pin 2)
 #define SD_CS 5
 #define LOG_FILENAME "/speed.log"
+#define WIFI_FILENAME "/wifi.txt"
+
+// How often to rejoin WiFi and re-sync the clock. 6 hours keeps the ESP32's
+// internal-clock drift to roughly a second at most.
+#define RESYNC_INTERVAL_MS (6UL * 60UL * 60UL * 1000UL)
+
+// Draw buffer geometry: 20 scanlines each, 2 bytes/pixel (RGB565), two
+// buffers. 12.8 KB apiece -- allocated at runtime, see RAM note above.
+#define DRAW_BUF_LINES 20
+#define DRAW_BUF_BYTES (screenWidth * DRAW_BUF_LINES * 2)
 
 HardwareSerial &ld2451Serial = Serial2;
 
 // ---- Hardware display layer -------------------------------------------------
 TFT_eSPI tft = TFT_eSPI();
 
-// Two partial-render buffers, each 20 lines of the screen (~25 KB total).
-static uint8_t drawBuf1[screenWidth * 20 * 2];
-static uint8_t drawBuf2[screenWidth * 20 * 2];
+static uint8_t *drawBuf1 = nullptr;
+static uint8_t *drawBuf2 = nullptr;
 
 static uint32_t my_tick_cb(void) { return millis(); }
 
@@ -67,8 +102,10 @@ static lv_obj_t *lblName;
 static lv_obj_t *lblFw;
 static lv_obj_t *lblMac;
 static lv_obj_t *lblTarget;   // big centre readout
+static lv_obj_t *lblClock;    // date/time readout, bottom-centre
 static lv_obj_t *dotSd;       // green/red circle, bottom-left
 static lv_obj_t *dotRadar;    // green/red circle, bottom-right
+static lv_obj_t *dotNet;      // green/red circle, top-right (clock sync)
 
 static lv_obj_t *make_dot(lv_obj_t *parent, lv_align_t align,
                           lv_coord_t x_ofs, lv_coord_t y_ofs) {
@@ -106,6 +143,13 @@ static void build_ui() {
   lv_obj_set_style_text_color(lblMac, lv_color_hex(0x5577AA), 0);
   lv_label_set_text(lblMac, "mac: ?");
 
+  // Top-right: clock-sync indicator
+  lv_obj_t *lblNet = lv_label_create(scr);
+  lv_obj_set_style_text_color(lblNet, lv_color_hex(0xAAAAAA), 0);
+  lv_label_set_text(lblNet, "Clock");
+  lv_obj_align(lblNet, LV_ALIGN_TOP_RIGHT, -34, 5);
+  dotNet = make_dot(scr, LV_ALIGN_TOP_RIGHT, -16, 7);
+
   // Centre: target readout, large
   lblTarget = lv_label_create(scr);
   lv_obj_set_width(lblTarget, screenWidth - 20);
@@ -115,6 +159,12 @@ static void build_ui() {
   lv_obj_set_style_text_font(lblTarget, &lv_font_montserrat_24, 0);
   lv_obj_set_style_text_color(lblTarget, lv_color_hex(0xFFFFFF), 0);
   lv_label_set_text(lblTarget, "Starting...");
+
+  // Bottom-centre: date/time readout (default 14 px font), grey-blue.
+  lblClock = lv_label_create(scr);
+  lv_obj_align(lblClock, LV_ALIGN_BOTTOM_MID, 0, -6);
+  lv_obj_set_style_text_color(lblClock, lv_color_hex(0xAACCFF), 0);
+  lv_label_set_text(lblClock, "----:--:--  --");
 
   // Footer status indicators
   lv_obj_t *lblSd = lv_label_create(scr);
@@ -130,15 +180,165 @@ static void build_ui() {
   dotRadar = make_dot(scr, LV_ALIGN_BOTTOM_RIGHT, -12, -6);
 }
 
+// ---- WiFi credentials from SD ------------------------------------------------
+static char wifiSsid[33] = "";   // 802.11 SSIDs are <= 32 octets
+static char wifiPass[65] = "";   // typical PSK limit
+
+// Trim trailing CR/LF/space and cap the length at n-1 chars.
+static void trimTo(char *dst, const char *src, size_t n) {
+  size_t len = strlen(src);
+  while (len > 0 && (src[len - 1] == '\r' || src[len - 1] == '\n' ||
+                     src[len - 1] == ' ' || src[len - 1] == '\t')) {
+    len--;
+  }
+  if (len >= n) len = n - 1;
+  memcpy(dst, src, len);
+  dst[len] = '\0';
+}
+
+// Read /wifi.txt: line 1 = SSID, line 2 = password. Returns true if an SSID
+// was found. Leaves buffers empty on any failure -- the sketch then runs
+// in ms-only timestamp mode rather than refusing to boot.
+static bool readWifiConfig() {
+  wifiSsid[0] = wifiPass[0] = '\0';
+
+  if (!sdOk) {
+    Serial.println("[WiFi] no SD card -- no credentials available");
+    return false;
+  }
+  File f = SD.open(WIFI_FILENAME, FILE_READ);
+  if (!f) {
+    Serial.println("[WiFi] no " WIFI_FILENAME " on SD card");
+    return false;
+  }
+
+  char line[80];
+  // Note: File.readStringUntil is not used so the SD library's Stream
+  // interface stays the only dependency.
+  if (!f.available()) {
+    Serial.println("[WiFi] " WIFI_FILENAME " is empty");
+    f.close();
+    return false;
+  }
+
+  // Line 1: SSID
+  int c;
+  size_t i = 0;
+  while ((c = f.read()) >= 0 && c != '\n' && i < sizeof(line) - 1) {
+    line[i++] = (char)c;
+  }
+  line[i] = '\0';
+  trimTo(wifiSsid, line, sizeof(wifiSsid));
+
+  // Line 2: password (optional -- open networks have none)
+  i = 0;
+  while ((c = f.read()) >= 0 && c != '\n' && i < sizeof(line) - 1) {
+    line[i++] = (char)c;
+  }
+  line[i] = '\0';
+  trimTo(wifiPass, line, sizeof(wifiPass));
+
+  f.close();
+
+  bool ok = wifiSsid[0] != '\0';
+  Serial.println(ok ? "[WiFi] credentials loaded from SD"
+                    : "[WiFi] " WIFI_FILENAME " has no SSID");
+  return ok;
+}
+
+// ---- Time helpers -----------------------------------------------------------
+// True once NTP has set the clock (epoch later than mid-2023).
+static bool timeValid() {
+  return time(nullptr) > 1688000000;
+}
+
+// Render the current UTC date/time the same way it appears in the log.
+// Puts at most 20 chars into out; returns false when the clock is unset
+// (caller then shows dashes instead).
+static bool formatNow(char *out, size_t len) {
+  if (!timeValid()) return false;
+  time_t now = time(nullptr);
+  struct tm tmUTC;
+  gmtime_r(&now, &tmUTC);
+  strftime(out, len, "%Y-%m-%d %H:%M:%S", &tmUTC);
+  return true;
+}
+
 // ---- Logging ----------------------------------------------------------------
+// Emit the timestamp prefix for a log line: ISO-8601 UTC when the clock is
+// set, otherwise a ms-since-boot marker so the log stays unambiguous.
+static void logTimestamp(File &f) {
+  if (timeValid()) {
+    char ts[24];
+    time_t now = time(nullptr);
+    struct tm tmUTC;
+    gmtime_r(&now, &tmUTC);
+    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &tmUTC);
+    f.print(ts);
+  } else {
+    f.print("ms=");
+    f.print(millis());
+  }
+}
+
 void sdLog(const char *line) {
   if (!sdOk) return;
   File f = SD.open(LOG_FILENAME, FILE_APPEND);
   if (!f) return;
-  f.print(millis());
+  logTimestamp(f);
   f.print(", ");
   f.println(line);
   f.close();
+}
+
+// ---- WiFi + NTP sync ---------------------------------------------------------
+static bool wifiConfigured() {
+  return wifiSsid[0] != '\0';
+}
+
+// One full sync attempt: join WiFi, ask NTP, drop the radio again.
+// BLOCKING -- up to ~15 s worst case. Returns true if the clock is valid.
+static bool syncNow() {
+  if (!wifiConfigured()) return false;
+
+  Serial.print("[NTP] Connecting to WiFi");
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(wifiSsid, wifiPass);
+  // Bounded: don't wedge the logger on a bad network. ~12 s total.
+  for (int i = 0; i < 120 && WiFi.status() != WL_CONNECTED; i++) {
+    delay(100);
+    if (i % 10 == 0) Serial.print('.');
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("\n[NTP] WiFi failed");
+    return false;
+  }
+  Serial.println(" ok");
+
+  // Re-calling configTime re-arms the SNTP request.
+  configTime(0, 0, "pool.ntp.org");   // UTC: no offset, no DST
+  for (int i = 0; i < 80 && !timeValid(); i++) delay(100);
+
+  // Done with WiFi either way: the internal clock keeps running. Drop radio.
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+
+  bool ok = timeValid();
+  Serial.println(ok ? "[NTP] clock synced" : "[NTP] sync timed out");
+  return ok;
+}
+
+static uint32_t lastSyncMs = 0;   // millis() of the last attempt (0 = never)
+
+// Called from loop(): performs a resync when the interval has elapsed.
+static void resyncIfDue() {
+  if (!wifiConfigured()) return;
+  if (lastSyncMs != 0 && millis() - lastSyncMs < RESYNC_INTERVAL_MS) return;
+
+  lastSyncMs = millis();          // set BEFORE the attempt: a slow/failed
+                                  // sync must not immediately re-trigger
+  bool ok = syncNow();
+  set_dot(dotNet, ok);
 }
 
 // ---- Target display bookkeeping ---------------------------------------------
@@ -156,7 +356,21 @@ void setup() {
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
 
+  // Allocate the LVGL draw buffers from the heap (DMA-capable, internal
+  // RAM). Static arrays of this size overflow the ESP32's dram0 segment
+  // at link time; the heap absorbs them easily at runtime.
+  drawBuf1 = (uint8_t *)heap_caps_malloc(DRAW_BUF_BYTES,
+                                         MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  drawBuf2 = (uint8_t *)heap_caps_malloc(DRAW_BUF_BYTES,
+                                         MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  if (!drawBuf1 || !drawBuf2) {
+    Serial.println("FATAL: LVGL draw buffer allocation failed");
+    tft.fillScreen(TFT_RED);
+    while (true) delay(1000);   // halt with a visible indication
+  }
+
   // SD on the ESP32's default VSPI pins (already wired to the CYD socket).
+  // Must come before readWifiConfig().
   sdOk = SD.begin(SD_CS, SPI);
   Serial.println(sdOk ? "SD card initialized." : "SD card initialization failed!");
 
@@ -166,12 +380,22 @@ void setup() {
   lv_display_t *disp = lv_display_create(screenWidth, screenHeight);
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(disp, disp_flush);
-  lv_display_set_buffers(disp, drawBuf1, drawBuf2, sizeof(drawBuf1),
+  lv_display_set_buffers(disp, drawBuf1, drawBuf2, DRAW_BUF_BYTES,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
 
   build_ui();
   set_dot(dotSd, sdOk);
+  set_dot(dotNet, false);
   lv_timer_handler();   // render the initial frame now
+
+  // Load credentials (needs SD up), then do the initial clock sync.
+  // With no credentials, red dot stays and ms-only timestamps are logged.
+  if (readWifiConfig()) {
+    lastSyncMs = millis();
+    set_dot(dotNet, syncNow());
+  } else {
+    Serial.println("No WiFi credentials -- logging ms-only timestamps.");
+  }
 
   delay(100);
 
@@ -203,6 +427,23 @@ void setup() {
 }
 
 void loop() {
+  // Periodic clock resync (blocked, bounded; see RESYNC_INTERVAL_MS).
+  resyncIfDue();
+
+  // On-screen clock: refresh the label only when the second changes.
+  // (Building the string every loop would just burn CPU repainting.)
+  static char lastClockText[20] = "";
+  char clockText[20];
+  if (formatNow(clockText, sizeof(clockText))) {
+    if (strcmp(clockText, lastClockText) != 0) {
+      strcpy(lastClockText, clockText);
+      lv_label_set_text(lblClock, clockText);
+    }
+  } else if (lastClockText[0] != '\0') {
+    lastClockText[0] = '\0';
+    lv_label_set_text(lblClock, "--:--:--  (no clock)");
+  }
+
   if (ld2451.update()) {
     if (!showingTargets) {
       showingTargets = true;
