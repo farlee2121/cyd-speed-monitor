@@ -1,6 +1,6 @@
 #include <TFT_eSPI.h>
 #include <LD2451.hpp>
-#include <SD.h>
+#include <SdFat.h>
 #include <SPI.h>
 #include <WiFi.h>
 #include <time.h>
@@ -15,6 +15,7 @@
 // Requires in platformio.ini:
 //   lib_deps:  bodmer/TFT_eSPI@^2.5.43
 //              lvgl/lvgl@^9.3.0
+//              greiman/SdFat@^2.3.0
 //   build_flags: -DLV_CONF_SKIP -DLV_COLOR_FORMAT_DEFAULT=LV_COLOR_FORMAT_RGB565
 //                -DLV_FONT_MONTSERRAT_24=1
 //
@@ -27,6 +28,14 @@
 // (heap_caps_malloc, DMA-capable) rather than as static arrays. Static
 // placement overflows the ESP32's dram0 segment once the WiFi stack's
 // static footprint is included.
+//
+// SD card: uses Bill Greiman's SdFat v2 instead of the bundled SD library.
+// The SdFs class auto-detects the filesystem, so FAT16/FAT32 cards and
+// exFAT cards (>32 GB, straight out of the box) all mount. NOTE: the SdFat
+// instance is deliberately named 'sd' (lowercase): the ESP32 Arduino core's
+// bundled SD library defines its own global 'SD', and since PlatformIO's
+// dependency finder can pull that library into the build via the include
+// graph, a same-named global here collides at link time.
 //
 // WiFi credentials: read from a file named "wifi.txt" in the SD card root,
 // two lines, no quotes:
@@ -72,6 +81,12 @@ using namespace esphome::ld245x;
 #define DRAW_BUF_BYTES (screenWidth * DRAW_BUF_LINES * 2)
 
 HardwareSerial &ld2451Serial = Serial2;
+
+// ---- SD (SdFat v2: FAT16/FAT32/exFAT) ----------------------------------------
+// SdFs auto-detects the filesystem type at mount. Files are FsFile objects,
+// and open() flags are SdFat's O_* codes (not the ESP32 SD lib's modes).
+// Named 'sd' to avoid clashing with the core SD library's global 'SD'.
+SdFs sd;
 
 // ---- Hardware display layer -------------------------------------------------
 TFT_eSPI tft = TFT_eSPI();
@@ -206,15 +221,13 @@ static bool readWifiConfig() {
     Serial.println("[WiFi] no SD card -- no credentials available");
     return false;
   }
-  File f = SD.open(WIFI_FILENAME, FILE_READ);
+  FsFile f = sd.open(WIFI_FILENAME, O_RDONLY);
   if (!f) {
     Serial.println("[WiFi] no " WIFI_FILENAME " on SD card");
     return false;
   }
 
   char line[80];
-  // Note: File.readStringUntil is not used so the SD library's Stream
-  // interface stays the only dependency.
   if (!f.available()) {
     Serial.println("[WiFi] " WIFI_FILENAME " is empty");
     f.close();
@@ -267,7 +280,7 @@ static bool formatNow(char *out, size_t len) {
 // ---- Logging ----------------------------------------------------------------
 // Emit the timestamp prefix for a log line: ISO-8601 UTC when the clock is
 // set, otherwise a ms-since-boot marker so the log stays unambiguous.
-static void logTimestamp(File &f) {
+static void logTimestamp(FsFile &f) {
   if (timeValid()) {
     char ts[24];
     time_t now = time(nullptr);
@@ -283,7 +296,7 @@ static void logTimestamp(File &f) {
 
 void sdLog(const char *line) {
   if (!sdOk) return;
-  File f = SD.open(LOG_FILENAME, FILE_APPEND);
+  FsFile f = sd.open(LOG_FILENAME, O_WRONLY | O_CREAT | O_APPEND);
   if (!f) return;
   logTimestamp(f);
   f.print(", ");
@@ -369,10 +382,21 @@ void setup() {
     while (true) delay(1000);   // halt with a visible indication
   }
 
-  // SD on the ESP32's default VSPI pins (already wired to the CYD socket).
-  // Must come before readWifiConfig().
-  sdOk = SD.begin(SD_CS, SPI);
-  Serial.println(sdOk ? "SD card initialized." : "SD card initialization failed!");
+  // Mount the card with SdFat: the SdFs class auto-detects FAT vs exFAT.
+  // SdSpiConfig(csPin, busMode, speed) -- SdFat drives the hardware SPI
+  // object itself, which on the ESP32 defaults to the VSPI pins (18/19/23)
+  // already wired to the CYD's card socket. SHARED_SPI is the safe mode
+  // (works even if other devices later share the bus). 25 MHz is reliable
+  // on short CYD socket traces; raise to SD_SCK_MHZ(40) if you need it.
+  SPI.begin();   // ensure VSPI is initialized before SdFat claims it
+  sdOk = sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(25)));
+  if (sdOk) {
+    Serial.print("SD card mounted (fs type ");
+    Serial.print(sd.vol()->fatType());
+    Serial.println(").");   // exFAT shows as its own fatType code
+  } else {
+    Serial.println("SD card mount failed!");
+  }
 
   lv_init();
   lv_tick_set_cb(my_tick_cb);
