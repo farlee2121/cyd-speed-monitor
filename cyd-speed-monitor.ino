@@ -7,59 +7,6 @@
 #include <esp_heap_caps.h>
 #include <lvgl.h>
 
-// ============================ CYD2USB (ESP32) ============================
-// ESP32-2432S028 two-USB Cheap Yellow Display + HLK-LD2451
-//
-// Build with platformio env "cyd2usb".
-//
-// Requires in platformio.ini:
-//   lib_deps:  bodmer/TFT_eSPI@^2.5.43
-//              lvgl/lvgl@^9.3.0
-//              greiman/SdFat@^2.3.0
-//   build_flags: -DLV_CONF_SKIP -DLV_COLOR_FORMAT_DEFAULT=LV_COLOR_FORMAT_RGB565
-//                -DLV_FONT_MONTSERRAT_24=1
-//
-// Architecture note: LVGL renders into drawBuf1/drawBuf2 and calls
-// disp_flush(); disp_flush pushes those pixels to the panel through TFT_eSPI.
-// TFT_eSPI is the hardware layer -- it must stay. LVGL never touches the
-// panel itself.
-//
-// RAM note: the draw buffers are allocated from the heap at runtime
-// (heap_caps_malloc, DMA-capable) rather than as static arrays. Static
-// placement overflows the ESP32's dram0 segment once the WiFi stack's
-// static footprint is included.
-//
-// SD card: uses Bill Greiman's SdFat v2 instead of the bundled SD library.
-// The SdFs class auto-detects the filesystem, so FAT16/FAT32 cards and
-// exFAT cards (>32 GB, straight out of the box) all mount. NOTE: the SdFat
-// instance is deliberately named 'sd' (lowercase): the ESP32 Arduino core's
-// bundled SD library defines its own global 'SD', and since PlatformIO's
-// dependency finder can pull that library into the build via the include
-// graph, a same-named global here collides at link time.
-//
-// WiFi credentials: read from a file named "wifi.txt" in the SD card root,
-// two lines, no quotes:
-//     line 1: SSID
-//     line 2: password
-// (Windows Notepad-style CRLF line endings are handled.) If the file or SD
-// card is missing, time sync is skipped and ms-only timestamps are logged.
-// Keeping secrets on the removable card also keeps them out of the firmware
-// binary, which is convenient when sharing the project.
-//
-// Timestamping: the board has no RTC, so time comes from NTP over WiFi.
-// The sketch syncs once at boot, then re-syncs every RESYNC_INTERVAL_MS
-// (see below) to cancel the internal clock's drift. During a (bounded,
-// ~15 s worst-case) sync the loop blocks, so a couple of radar frames are
-// skipped -- the log is simply missing those lines, not corrupted.
-// WiFi is off between syncs. The on-screen clock (bottom-centre) shows UTC;
-// it matches the timestamps written to speed.log.
-//
-// Wiring:
-//   SD:     default VSPI pins (SCK=18, MISO=19, MOSI=23, CS=5).
-//   Radar:  Serial2 (UART2) at GPIO22 (RX) / GPIO27 (TX) -- the free pins on
-//           the P3/CN1 headers. Do NOT wire the radar to the JST 'UART'
-//           connector: those pins go through the CH340 USB chip.
-
 #define screenWidth 320
 #define screenHeight 240
 
@@ -75,20 +22,11 @@ using namespace esphome::ld245x;
 // internal-clock drift to roughly a second at most.
 #define RESYNC_INTERVAL_MS (6UL * 60UL * 60UL * 1000UL)
 
-// Draw buffer geometry: 20 scanlines each, 2 bytes/pixel (RGB565), two
-// buffers. 12.8 KB apiece -- allocated at runtime, see RAM note above.
 #define DRAW_BUF_LINES 20
 #define DRAW_BUF_BYTES (screenWidth * DRAW_BUF_LINES * 2)
 
 HardwareSerial &ld2451Serial = Serial2;
-
-// ---- SD (SdFat v2: FAT16/FAT32/exFAT) ----------------------------------------
-// SdFs auto-detects the filesystem type at mount. Files are FsFile objects,
-// and open() flags are SdFat's O_* codes (not the ESP32 SD lib's modes).
-// Named 'sd' to avoid clashing with the core SD library's global 'SD'.
 SdFs sd;
-
-// ---- Hardware display layer -------------------------------------------------
 TFT_eSPI tft = TFT_eSPI();
 
 static uint8_t *drawBuf1 = nullptr;
@@ -142,7 +80,7 @@ static void build_ui() {
   lv_obj_t *scr = lv_scr_act();
   lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
 
-  // Header: sensor identity (small, muted blue)
+  // Radar information
   lblName = lv_label_create(scr);
   lv_obj_align(lblName, LV_ALIGN_TOP_LEFT, 5, 5);
   lv_obj_set_style_text_color(lblName, lv_color_hex(0x88AAFF), 0);
@@ -158,14 +96,14 @@ static void build_ui() {
   lv_obj_set_style_text_color(lblMac, lv_color_hex(0x5577AA), 0);
   lv_label_set_text(lblMac, "mac: ?");
 
-  // Top-right: clock-sync indicator
+  // clock-sync indicator
   lv_obj_t *lblNet = lv_label_create(scr);
   lv_obj_set_style_text_color(lblNet, lv_color_hex(0xAAAAAA), 0);
   lv_label_set_text(lblNet, "Clock");
   lv_obj_align(lblNet, LV_ALIGN_TOP_RIGHT, -34, 5);
   dotNet = make_dot(scr, LV_ALIGN_TOP_RIGHT, -16, 7);
 
-  // Centre: target readout, large
+  // Radar output
   lblTarget = lv_label_create(scr);
   lv_obj_set_width(lblTarget, screenWidth - 20);
   lv_label_set_long_mode(lblTarget, LV_LABEL_LONG_WRAP);
@@ -175,19 +113,20 @@ static void build_ui() {
   lv_obj_set_style_text_color(lblTarget, lv_color_hex(0xFFFFFF), 0);
   lv_label_set_text(lblTarget, "Starting...");
 
-  // Bottom-centre: date/time readout (default 14 px font), grey-blue.
+  // datetime readout
   lblClock = lv_label_create(scr);
   lv_obj_align(lblClock, LV_ALIGN_BOTTOM_MID, 0, -6);
   lv_obj_set_style_text_color(lblClock, lv_color_hex(0xAACCFF), 0);
   lv_label_set_text(lblClock, "----:--:--  --");
 
-  // Footer status indicators
+  // SD connection status
   lv_obj_t *lblSd = lv_label_create(scr);
   lv_obj_set_style_text_color(lblSd, lv_color_hex(0xAAAAAA), 0);
   lv_label_set_text(lblSd, "SD");
   lv_obj_align(lblSd, LV_ALIGN_BOTTOM_LEFT, 22, -6);
   dotSd = make_dot(scr, LV_ALIGN_BOTTOM_LEFT, 5, -6);
 
+  // Radar connection status
   lv_obj_t *lblRad = lv_label_create(scr);
   lv_obj_set_style_text_color(lblRad, lv_color_hex(0xAAAAAA), 0);
   lv_label_set_text(lblRad, "RADAR");
@@ -195,11 +134,9 @@ static void build_ui() {
   dotRadar = make_dot(scr, LV_ALIGN_BOTTOM_RIGHT, -12, -6);
 }
 
-// ---- WiFi credentials from SD ------------------------------------------------
 static char wifiSsid[33] = "";   // 802.11 SSIDs are <= 32 octets
 static char wifiPass[65] = "";   // typical PSK limit
 
-// Trim trailing CR/LF/space and cap the length at n-1 chars.
 static void trimTo(char *dst, const char *src, size_t n) {
   size_t len = strlen(src);
   while (len > 0 && (src[len - 1] == '\r' || src[len - 1] == '\n' ||
@@ -234,7 +171,6 @@ static bool readWifiConfig() {
     return false;
   }
 
-  // Line 1: SSID
   int c;
   size_t i = 0;
   while ((c = f.read()) >= 0 && c != '\n' && i < sizeof(line) - 1) {
@@ -243,7 +179,6 @@ static bool readWifiConfig() {
   line[i] = '\0';
   trimTo(wifiSsid, line, sizeof(wifiSsid));
 
-  // Line 2: password (optional -- open networks have none)
   i = 0;
   while ((c = f.read()) >= 0 && c != '\n' && i < sizeof(line) - 1) {
     line[i++] = (char)c;
@@ -259,15 +194,12 @@ static bool readWifiConfig() {
   return ok;
 }
 
-// ---- Time helpers -----------------------------------------------------------
-// True once NTP has set the clock (epoch later than mid-2023).
 static bool timeValid() {
   return time(nullptr) > 1688000000;
 }
 
 // Render the current UTC date/time the same way it appears in the log.
 // Puts at most 20 chars into out; returns false when the clock is unset
-// (caller then shows dashes instead).
 static bool formatNow(char *out, size_t len) {
   if (!timeValid()) return false;
   time_t now = time(nullptr);
@@ -277,7 +209,6 @@ static bool formatNow(char *out, size_t len) {
   return true;
 }
 
-// ---- Logging ----------------------------------------------------------------
 // Emit the timestamp prefix for a log line: ISO-8601 UTC when the clock is
 // set, otherwise a ms-since-boot marker so the log stays unambiguous.
 static void logTimestamp(FsFile &f) {
@@ -304,12 +235,10 @@ void sdLog(const char *line) {
   f.close();
 }
 
-// ---- WiFi + NTP sync ---------------------------------------------------------
 static bool wifiConfigured() {
   return wifiSsid[0] != '\0';
 }
 
-// One full sync attempt: join WiFi, ask NTP, drop the radio again.
 // BLOCKING -- up to ~15 s worst case. Returns true if the clock is valid.
 static bool syncNow() {
   if (!wifiConfigured()) return false;
@@ -328,11 +257,9 @@ static bool syncNow() {
   }
   Serial.println(" ok");
 
-  // Re-calling configTime re-arms the SNTP request.
   configTime(0, 0, "pool.ntp.org");   // UTC: no offset, no DST
   for (int i = 0; i < 80 && !timeValid(); i++) delay(100);
 
-  // Done with WiFi either way: the internal clock keeps running. Drop radio.
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
 
@@ -341,9 +268,10 @@ static bool syncNow() {
   return ok;
 }
 
-static uint32_t lastSyncMs = 0;   // millis() of the last attempt (0 = never)
+static uint32_t lastSyncMs = 0; 
 
-// Called from loop(): performs a resync when the interval has elapsed.
+/// @brief Resync the clock with a Network Time Protocol. The CYD doesn't have an RTC to keep time precisely. 
+/// It won't have any time set at boot and the clock will drift 
 static void resyncIfDue() {
   if (!wifiConfigured()) return;
   if (lastSyncMs != 0 && millis() - lastSyncMs < RESYNC_INTERVAL_MS) return;
@@ -354,17 +282,13 @@ static void resyncIfDue() {
   set_dot(dotNet, ok);
 }
 
-// ---- Target display bookkeeping ---------------------------------------------
 static String lastShown;   // skip redraw when unchanged
 static bool showingTargets = false;
 
 void setup() {
-  // Bounded wait for the serial monitor instead of blocking forever, so the
-  // sketch still runs headless.
   Serial.begin(115200);
   for (int i = 0; i < 50 && !Serial; i++) delay(100);
 
-  // Initialize the panel AND the backlight (TFT_BL=21 comes from build flags).
   tft.init();
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
@@ -382,12 +306,6 @@ void setup() {
     while (true) delay(1000);   // halt with a visible indication
   }
 
-  // Mount the card with SdFat: the SdFs class auto-detects FAT vs exFAT.
-  // SdSpiConfig(csPin, busMode, speed) -- SdFat drives the hardware SPI
-  // object itself, which on the ESP32 defaults to the VSPI pins (18/19/23)
-  // already wired to the CYD's card socket. SHARED_SPI is the safe mode
-  // (works even if other devices later share the bus). 25 MHz is reliable
-  // on short CYD socket traces; raise to SD_SCK_MHZ(40) if you need it.
   SPI.begin();   // ensure VSPI is initialized before SdFat claims it
   sdOk = sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(25)));
   if (sdOk) {
@@ -412,19 +330,15 @@ void setup() {
   set_dot(dotNet, false);
   lv_timer_handler();   // render the initial frame now
 
-  // Load credentials (needs SD up), then do the initial clock sync.
-  // With no credentials, red dot stays and ms-only timestamps are logged.
   if (readWifiConfig()) {
     lastSyncMs = millis();
     set_dot(dotNet, syncNow());
   } else {
-    Serial.println("No WiFi credentials -- logging ms-only timestamps.");
+    Serial.println("No WiFi credentials -- using ms from boot as timestamp.");
   }
 
   delay(100);
 
-  // UART2 on the free GPIO22/27 pair -- completely separate from UART0,
-  // which stays dedicated to the CH340 USB port.
   ld2451Serial.begin(LD2451_SERIAL_SPEED, SERIAL_8N1, RADAR_RX, RADAR_TX);
 
   ld2451.begin(ld2451Serial);
@@ -455,7 +369,6 @@ void loop() {
   resyncIfDue();
 
   // On-screen clock: refresh the label only when the second changes.
-  // (Building the string every loop would just burn CPU repainting.)
   static char lastClockText[20] = "";
   char clockText[20];
   if (formatNow(clockText, sizeof(clockText))) {
