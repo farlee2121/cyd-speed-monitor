@@ -1,5 +1,8 @@
+include <lib/BOSL2/std.scad>
 mm = 1.0; // millimeter, 
 $fs = 0.5; // decrease the line segment size so my screw holes actually look circle-ish
+echo($vpd);
+$vpd = 192;
 
 // TODO: I should get a caliper and confirm the measurements
 //      I should also check my dimensions against measurements of another case model
@@ -61,33 +64,71 @@ module radar_model (){
 
 module cyd_model(){
     cyd_depth = 1.6;
+    cyd_inset_to_edge_of_screw_hole = 2.75;
+
     module board(){
-        linear_extrude(cyd_depth)
-        square([cyd_width, cyd_height], true);
+        epsilon = 0.2;
+        // since I'm using BOSL2 I don't need the 2D offset to create rounded corners.
+        // instead it's better to use cube so I have attach points for align and attach
+        attachable(size = [cyd_width, cyd_height, cyd_depth]){
+            diff(){
+                cuboid([cyd_width, cyd_height, cyd_depth])
+                attach(BOT, BOT, 
+                    align = [FRONT+RIGHT, FRONT+LEFT, BACK+RIGHT, BACK+LEFT], 
+                    inside = true, 
+                    inset = cyd_inset_to_edge_of_screw_hole, 
+                    shiftout = epsilon) 
+                cylinder(h = cyd_depth + 2*epsilon, d = cyd_screw_hole_diameter, center = true);
+            }
+            children();
+        }
     }
     module screw_holes(){
         epsilon = 0.2;
         for(x= [1,-1], y = [1,-1])
-            translate([x * (cyd_width / 2 - cyd_screw_inset), y * (cyd_height / 2 - cyd_screw_inset), -epsilon])
-            cylinder(h = cyd_depth + 2*epsilon, d = cyd_screw_hole_diameter);
+            translate([x * (cyd_width / 2 - cyd_screw_inset), y * (cyd_height / 2 - cyd_screw_inset), 0])
+            cylinder(h = cyd_depth + 2*epsilon, d = cyd_screw_hole_diameter, center = true);
     }
 
     module usb_c(){
+        // https://en.wikipedia.org/wiki/USB-C
+        // https://github.com/MacroMan/openscad-models/blob/main/modules/usb-c-plug.scad
+        dimensions = [8.34, 6.2, 2.56];
+        attachable(size = dimensions){
+            recolor("silver") 
+            cuboid(dimensions, rounding=1.185, edges=[TOP+LEFT, TOP+RIGHT, BOTTOM+LEFT, BOTTOM+RIGHT]);
+            children();
+        }
     }
-    module display(){
-        linear_extrude(cyd_screw_depth)
-        square([cyd_width, cyd_screen_height], true);
+    
+    module micro_usb(){
+        // https://en.wikipedia.org/wiki/USB-C
+        // https://github.com/MacroMan/openscad-models/blob/main/modules/usb-c-plug.scad
+        dimensions = [6.9, 5, 1.85];
+        attachable(size = dimensions){
+            recolor("silver") 
+            cuboid(dimensions, chamfer=1.185, edges=[BOTTOM+LEFT, BOTTOM+RIGHT]);
+            children();
+        }
+    }
+    
+    module screen(){
+        attachable(size = [cyd_width, cyd_screen_height, cyd_screen_depth]){
+            cuboid([cyd_width, cyd_screen_height, cyd_screen_depth]);
+            // linear_extrude(cyd_screen_depth)
+            //     square([cyd_width, cyd_screen_height], true);
+            children();
+        }
     }
 
-    difference(){
-        board();
-        screw_holes();
+
+    board(){
+        attach(BOT, TOP) screen();
+        attach(TOP, BOT, align = FRONT) usb_c();
+        attach(TOP, BOT, align = FRONT+LEFT) right(9.5) micro_usb();
     }
-    translate([0,0, cyd_depth]) display();
     
 }
 
 
-
-//translate([cyd_width,0,0]) 
 cyd_model();
