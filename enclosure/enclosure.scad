@@ -25,12 +25,6 @@ cyd_screw_hole_diameter = 3;
 cyd_inset_to_edge_of_screw_hole = 2.75;
 cyd_board_depth = 1.6;
 
-
-sd_width = 11; // probably want to give it a bit of margin
-sd_height = 1;
-sd_inset_from_usb_side = 32;
-
-
 // Hmm this is the space I need to accomodate the pin connection, but I also need to account for the thickness of the case
 case_depth = 35;
 case_thickness = 4;
@@ -49,7 +43,13 @@ usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
 usb_inset_from_cyd_right = 9.5;
 usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 0.5;
 usb_slot_inset_top = case_depth - cyd_mount_height - 0.5;
-echo(usb_slot_inset_top);
+
+sd_card_width = 11; // probably want to give it a bit of margin
+sd_slot_width = sd_card_width + 3;
+sd_slot_height = 2.5;
+sd_inset_from_cyd_usb_side = 31.5; 
+sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1.5; 
+sd_slot_inset_top = case_depth - cyd_mount_height;
 
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
@@ -100,6 +100,15 @@ module usb_slot(){
     }
 }
 
+module sd_slot(){
+    epsilon = 1;
+    dim = [sd_slot_width, (case_thickness + 2*epsilon), sd_slot_height];
+    attachable(dim){
+        cuboid(dim);
+        children();
+    }
+}
+
 module wall(){
     // NOTE: I'm forwarding attach points like it was a cube. I'm not sure how to set attach points like it was a tube and I don't need it anyway
     attachable(size = [case_outer_width, case_outer_height, case_depth]){
@@ -117,7 +126,12 @@ module wall(){
                     attach(FRONT, FRONT, align = [TOP+RIGHT], inside = true, overlap = -2)
                         right(usb_slot_inset_right + usb_slot_width/2)
                         fwd(usb_slot_inset_top)
-                    usb_slot();
+                        usb_slot();
+
+                    attach(RIGHT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
+                        left(sd_slot_inset_from_usb_side + sd_slot_width/2)
+                        fwd(sd_slot_inset_top)
+                        sd_slot();
                 }
             }
         }
