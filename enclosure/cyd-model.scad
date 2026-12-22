@@ -19,6 +19,11 @@ sd_module_depth = 14.5;
 sd_module_height = 2; 
 sd_inset_from_usb_side = 31.5;
 
+cn1_inset_from_usb_side = 52;
+cn1_width = 7;
+cn1_depth = 5.5;
+cn1_height = 3.3;
+cn1_protrusion = 0.5;
 
 module cyd_model(){
     cyd_inset_to_edge_of_screw_hole = 2.75;
@@ -85,6 +90,15 @@ module cyd_model(){
         }
     }
 
+    module cn1(){
+        dim = [cn1_width, cn1_depth, cn1_height];
+        attachable(dim){
+            color("white")
+            cuboid(dim, anchor = BOT+FRONT);
+            children();
+        }
+    }
+
 
     board(){
         attach(BOT, TOP) screen();
@@ -95,6 +109,12 @@ module cyd_model(){
             right(sd_inset_from_usb_side + sd_module_width/2)
             back(0.2)
             sd_module();
+
+        attach(TOP, BOT, align = RIGHT+FRONT) 
+            rot(90)
+            right(cn1_inset_from_usb_side + cn1_width/2)
+            fwd(cn1_protrusion)
+            cn1();
     }
     
 }
