@@ -31,6 +31,8 @@ case_thickness = 4;
 case_corner_radius = 2; //TODO
 // the inner margin has to be fairly tight, at least on the sides with the USB and sd card
 case_to_cyd_margin = 1.5;
+case_inner_width = cyd_width + 2*case_to_cyd_margin;
+case_inner_height = cyd_height + 2*case_to_cyd_margin;
 case_outer_width = cyd_width + case_thickness + 2*case_to_cyd_margin;
 case_outer_height = cyd_height + case_thickness + 2*case_to_cyd_margin;
 case_rounding = 2;
@@ -38,10 +40,10 @@ cover_depth = 2;
 
 cyd_mount_height = case_depth - cyd_board_depth - (cyd_screen_depth / 2);
 
-usb_slot_width = 20; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
+usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
 usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
 usb_inset_from_cyd_right = 9.5;
-usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 0.5;
+usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 1.5;
 usb_slot_inset_top = case_depth - cyd_mount_height - 0.5;
 
 sd_card_width = 11; // probably want to give it a bit of margin
@@ -53,10 +55,10 @@ sd_slot_inset_top = case_depth - cyd_mount_height;
 
 cn1_notch_width = 7 + 2;
 cn1_notch_height = 8 + (case_depth - cyd_mount_height);
-cn1_notch_depth = 2;
+cn1_notch_depth = case_thickness/2;
 cn1_notch_inset_from_top = 0;
 cn1_inset_from_cyd_usb_side = 52;
-cn1_notch_inset_from_usb_side = cn1_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1;
+cn1_notch_inset_from_usb_side = cn1_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin;
 
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
@@ -133,7 +135,7 @@ module wall(){
         // I think to get chamfer on the top inside edges i'll need to subtract a shape?
         
         diff(){
-            rect_tube(h = case_depth, size = [case_outer_width, case_outer_height], wall = case_thickness, rounding = case_rounding, center = true){
+            rect_tube(h = case_depth, isize = [case_inner_width, case_inner_height], wall = case_thickness, rounding = case_rounding, center = true){
                 for(face1 = [FRONT,BACK], face2 = [LEFT, RIGHT]){
                     corner = face1+face2;
                     attach_part("inside")
@@ -153,7 +155,7 @@ module wall(){
 
                     attach_part("inside")
                         attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
-                        left(cn1_notch_inset_from_usb_side + cn1_notch_width/2)
+                        left(cn1_notch_inset_from_usb_side)
                         fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
                         cn1_notch();
                 }
