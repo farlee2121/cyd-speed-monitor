@@ -21,7 +21,7 @@ sd_inset_from_usb_side = 31.5;
 
 cn1_inset_from_usb_side = 52;
 cn1_width = 7;
-cn1_depth = 5.5;
+cn1_depth = 5.5; // depth assumes a pico blade is plugged into the port
 cn1_height = 3.3;
 cn1_protrusion = 0.5;
 
