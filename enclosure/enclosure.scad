@@ -20,7 +20,10 @@ cyd_screw_inset = 3.5;
 cyd_screen_depth = 4;
 cyd_screen_height = 69.5;
 cyd_screw_depth = 8;
+cyd_screw_diameter = 2;
 cyd_screw_hole_diameter = 3;
+cyd_inset_to_edge_of_screw_hole = 2.75;
+cyd_depth = 1.56;
 
 usb_width = 20; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
 usb_height = 5; // I think usb-c is 4mm, but give it a bit of clearance
@@ -39,7 +42,8 @@ case_corner_radius = 2; //TODO
 // the inner margin has to be fairly tight, at least on the sides with the USB and sd card
 case_outer_width = cyd_width + case_thickness + 3;
 case_outer_height = cyd_height + case_thickness + 3;
-case_rounding = 3;
+case_rounding = 2;
+cover_depth = 2;
 
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
@@ -68,11 +72,33 @@ module bottom(){
     }
 }
 
+module cyd_mount(){
+    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + 2;
+    dim = [thickness, thickness, case_depth - cyd_depth - (cyd_screen_depth / 2)];
+    attachable(dim){
+        diff(){
+            cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT])
+            attach(TOP, TOP, inside = true, overlap = 0.2)
+                cylinder(h=cyd_screw_depth, d=cyd_screw_diameter - 1);
+        }
+        children();
+    }
+}
+
 module wall(){
     // NOTE: I'm forwarding attach points like it was a cube. I'm not sure how to set attach points like it was a tube and I don't need it anyway
     attachable(size = [case_outer_width, case_outer_height, case_depth]){
         // I think to get chamfer on the top inside edges i'll need to subtract a shape?
-        rect_tube(h = case_depth, size = [case_outer_width, case_outer_height], wall = case_thickness, rounding = case_rounding, center = true);
+        rect_tube(h = case_depth, size = [case_outer_width, case_outer_height], wall = case_thickness, rounding = case_rounding, center = true){
+            for(face1 = [FRONT,BACK], face2 = [LEFT, RIGHT]){
+                corner = face1+face2;
+                attach_part("inside")
+                // there's probably a way to make this happen with align, but I'm moving on
+                attach(corner,LEFT+BACK, overlap = -case_thickness) 
+                cyd_mount();
+            }
+        }
+
         children();
     }
 }

@@ -21,10 +21,9 @@ sd_height = 1;
 sd_inset_from_usb_side = 32;
 
 
-// Hmm this is the space I need to accomodate the pin connection, but I also need to account for the thickness of the case
 case_depth = 35;
 case_thickness = 4;
-case_corner_radius = 2; //TODO
+case_corner_radius = 2;
 // case_inner_margin
 
 
