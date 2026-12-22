@@ -11,9 +11,13 @@ cyd_screen_depth = 4;
 cyd_screen_height = 69.5;
 cyd_screw_hole_diameter = 3;
 
-sd_width = 11; // probably want to give it a bit of margin
-sd_height = 1;
-sd_inset_from_usb_side = 32;
+sd_card_width = 11; // probably want to give it a bit of margin
+sd_card_height = 1;
+sd_card_protrusion = 2.5;
+sd_module_width = 15; 
+sd_module_depth = 14.5; 
+sd_module_height = 2; 
+sd_inset_from_usb_side = 31.5;
 
 
 module cyd_model(){
@@ -67,8 +71,16 @@ module cyd_model(){
     module screen(){
         attachable(size = [cyd_width, cyd_screen_height, cyd_screen_depth]){
             cuboid([cyd_width, cyd_screen_height, cyd_screen_depth]);
-            // linear_extrude(cyd_screen_depth)
-            //     square([cyd_width, cyd_screen_height], true);
+            children();
+        }
+    }
+
+    module sd_module(){
+        dim = [sd_module_depth, sd_module_width, sd_module_height];
+        attachable(dim){
+            color_this("silver") cuboid(dim, anchor = BOT+FRONT)
+                attach(FRONT, BACK, align=TOP+LEFT, inset = 0.2)
+                color("black")cuboid([sd_card_width, sd_card_protrusion, sd_card_height]);
             children();
         }
     }
@@ -77,7 +89,12 @@ module cyd_model(){
     board(){
         attach(BOT, TOP) screen();
         attach(TOP, BOT, align = FRONT) usb_c();
-        attach(TOP, BOT, align = FRONT+LEFT) right(9.5) micro_usb();
+        attach(TOP, BOT, align = FRONT+RIGHT) left(9.5) micro_usb();
+        attach(TOP, BOT, align = RIGHT+FRONT) 
+            rot(90)
+            right(sd_inset_from_usb_side + sd_module_width/2)
+            back(0.2)
+            sd_module();
     }
     
 }
