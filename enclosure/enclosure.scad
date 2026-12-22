@@ -27,14 +27,14 @@ cyd_board_depth = 1.6;
 
 // Hmm this is the space I need to accomodate the pin connection, but I also need to account for the thickness of the case
 case_depth = 35;
-case_thickness = 4;
+case_thickness = 3;
 case_corner_radius = 2; //TODO
 // the inner margin has to be fairly tight, at least on the sides with the USB and sd card
 case_to_cyd_margin = 1.5;
 case_inner_width = cyd_width + 2*case_to_cyd_margin;
 case_inner_height = cyd_height + 2*case_to_cyd_margin;
-case_outer_width = cyd_width + case_thickness + 2*case_to_cyd_margin;
-case_outer_height = cyd_height + case_thickness + 2*case_to_cyd_margin;
+case_outer_width = case_inner_width + case_thickness;
+case_outer_height = case_inner_height + case_thickness;
 case_rounding = 2;
 cover_depth = 2;
 
@@ -88,16 +88,18 @@ module bottom(){
 }
 
 module cyd_mount(){
-    margin_past_cyd_screw_hole = 3;
-    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + 2*margin_past_cyd_screw_hole + case_to_cyd_margin;
-    screw_hole_offset = (thickness/2) - margin_past_cyd_screw_hole - 0.5*cyd_screw_hole_diameter; // it starts in the middle (thickness/2) so I want to move it thickness/2 - margin - 1/2 screw hole diameter
+    margin_past_cyd_screw_hole = 1;
+    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole + case_to_cyd_margin;    
+    // NOTE: our starting reference point is the corner matching with the case
+    // something is off about this math. 0.5 of the hole diameter just didn't appear centered 
+    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.7*cyd_screw_hole_diameter); 
     dim = [thickness, thickness, cyd_mount_height];
     attachable(dim){
         difference(){
             // IMPORTANT: For unclear reasons the screw start disappears when the mount is attached to the wall when we're using attach() or the BOSL2 diff()
             //            If you change it to a different color instead of subtracting it, it was in the right spot, just not working as a difference. 
             //            But the bas difference() module is handling it fine
-            cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT]);
+            cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT], anchor = BACK+LEFT);
             // attach(TOP, TOP, inside = true, overlap = 0.2)
             translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=cyd_screw_diameter - 1, center = true);
         }
@@ -142,25 +144,24 @@ module wall(){
                     corner = face1+face2;
                     attach_part("inside")
                     // there's probably a way to make this happen with align, but I'm moving on
-                    attach(corner,LEFT+BACK, overlap = -case_thickness) 
+                    attach(corner,LEFT+BACK) 
                     cyd_mount();
-
-                    attach(FRONT, FRONT, align = [TOP+LEFT], inside = true, overlap = -2)
-                        left(usb_slot_inset_right + usb_slot_width/2)
-                        fwd(usb_slot_inset_top)
-                        usb_slot();
-
-                    attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
-                        right(sd_slot_inset_from_usb_side + sd_slot_width/2)
-                        fwd(sd_slot_inset_top)
-                        sd_slot();
-
-                    attach_part("inside")
-                        attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
-                        left(cn1_notch_inset_from_usb_side)
-                        fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
-                        cn1_notch();
                 }
+                attach(FRONT, FRONT, align = [TOP+LEFT], inside = true, overlap = -2)
+                    left(usb_slot_inset_right + usb_slot_width/2)
+                    fwd(usb_slot_inset_top)
+                    usb_slot();
+
+                attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
+                    right(sd_slot_inset_from_usb_side + sd_slot_width/2)
+                    fwd(sd_slot_inset_top)
+                    sd_slot();
+
+                attach_part("inside")
+                    attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
+                    left(cn1_notch_inset_from_usb_side)
+                    fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
+                    cn1_notch();
             }
         }
 
