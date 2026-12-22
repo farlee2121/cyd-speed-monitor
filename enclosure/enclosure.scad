@@ -1,7 +1,7 @@
 include <lib/BOSL2/std.scad>
 mm = 1.0; // I'm treating the units as millimeters
 $fs = 0.5; // decrease the line segment size so my screw holes actually look circle-ish
-$vpd = 250;
+$vpd = 300;
 //$slop = 0.2;
 
 radar_height = 70;
@@ -23,12 +23,8 @@ cyd_screw_depth = 8;
 cyd_screw_diameter = 2;
 cyd_screw_hole_diameter = 3;
 cyd_inset_to_edge_of_screw_hole = 2.75;
-cyd_depth = 1.56;
+cyd_board_depth = 1.6;
 
-usb_width = 20; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
-usb_height = 5; // I think usb-c is 4mm, but give it a bit of clearance
-usb_inset_right = 9;
-usb_inset_top = 6.5;
 
 sd_width = 11; // probably want to give it a bit of margin
 sd_height = 1;
@@ -40,18 +36,28 @@ case_depth = 35;
 case_thickness = 4;
 case_corner_radius = 2; //TODO
 // the inner margin has to be fairly tight, at least on the sides with the USB and sd card
-case_outer_width = cyd_width + case_thickness + 3;
-case_outer_height = cyd_height + case_thickness + 3;
+case_to_cyd_margin = 1.5;
+case_outer_width = cyd_width + case_thickness + 2*case_to_cyd_margin;
+case_outer_height = cyd_height + case_thickness + 2*case_to_cyd_margin;
 case_rounding = 2;
 cover_depth = 2;
+
+cyd_mount_height = case_depth - cyd_board_depth - (cyd_screen_depth / 2);
+
+usb_slot_width = 20; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
+usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
+usb_inset_from_cyd_right = 9.5;
+usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 0.5;
+usb_slot_inset_top = case_depth - cyd_mount_height - 0.5;
+echo(usb_slot_inset_top);
 
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
         diff(){
             cylinder(h = radar_screw_depth, d = radar_screw_mount_diameter, center = true)
-            attach(BOT, BOT, inside = true)
+            attach(BOT, BOT, inside = true, overlap = -0.5)
             // screw hole
-            up(0.5) cylinder(h = radar_screw_depth, d = radar_screw_diameter-1, center = true);
+            cylinder(h = radar_screw_depth, d = radar_screw_diameter-1, center = true);
         }
         children();
     }
@@ -74,7 +80,7 @@ module bottom(){
 
 module cyd_mount(){
     thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + 2;
-    dim = [thickness, thickness, case_depth - cyd_depth - (cyd_screen_depth / 2)];
+    dim = [thickness, thickness, cyd_mount_height];
     attachable(dim){
         diff(){
             cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT])
@@ -85,17 +91,34 @@ module cyd_mount(){
     }
 }
 
+module usb_slot(){
+    epsilon = 1;
+    dim = [usb_slot_width, (case_thickness + 2*epsilon), usb_slot_height];
+    attachable(dim){
+        cuboid(dim);
+        children();
+    }
+}
+
 module wall(){
     // NOTE: I'm forwarding attach points like it was a cube. I'm not sure how to set attach points like it was a tube and I don't need it anyway
     attachable(size = [case_outer_width, case_outer_height, case_depth]){
         // I think to get chamfer on the top inside edges i'll need to subtract a shape?
-        rect_tube(h = case_depth, size = [case_outer_width, case_outer_height], wall = case_thickness, rounding = case_rounding, center = true){
-            for(face1 = [FRONT,BACK], face2 = [LEFT, RIGHT]){
-                corner = face1+face2;
-                attach_part("inside")
-                // there's probably a way to make this happen with align, but I'm moving on
-                attach(corner,LEFT+BACK, overlap = -case_thickness) 
-                cyd_mount();
+        
+        diff(){
+            rect_tube(h = case_depth, size = [case_outer_width, case_outer_height], wall = case_thickness, rounding = case_rounding, center = true){
+                for(face1 = [FRONT,BACK], face2 = [LEFT, RIGHT]){
+                    corner = face1+face2;
+                    attach_part("inside")
+                    // there's probably a way to make this happen with align, but I'm moving on
+                    attach(corner,LEFT+BACK, overlap = -case_thickness) 
+                    cyd_mount();
+
+                    attach(FRONT, FRONT, align = [TOP+RIGHT], inside = true, overlap = -2)
+                        right(usb_slot_inset_right + usb_slot_width/2)
+                        fwd(usb_slot_inset_top)
+                    usb_slot();
+                }
             }
         }
 

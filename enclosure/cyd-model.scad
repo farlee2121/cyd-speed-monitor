@@ -5,45 +5,32 @@ $vpd = 192;
 
 cyd_height = 86;
 cyd_width = 50;
+cyd_board_depth = 1.6;
 cyd_screw_inset = 3.5;
 cyd_screen_depth = 4;
 cyd_screen_height = 69.5;
-cyd_screw_depth = 8;
 cyd_screw_hole_diameter = 3;
-
-usb_width = 20; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
-usb_height = 5; // I think usb-c is 4mm, but give it a bit of clearance
-usb_inset_right = 9;
-usb_inset_top = 6.5;
 
 sd_width = 11; // probably want to give it a bit of margin
 sd_height = 1;
 sd_inset_from_usb_side = 32;
 
 
-case_depth = 35;
-case_thickness = 4;
-case_corner_radius = 2;
-// case_inner_margin
-
-
-
 module cyd_model(){
-    cyd_depth = 1.6;
     cyd_inset_to_edge_of_screw_hole = 2.75;
 
     module board(){
         epsilon = 0.2;
         // since I'm using BOSL2 I don't need the 2D offset to create rounded corners
-        attachable(size = [cyd_width, cyd_height, cyd_depth]){
+        attachable(size = [cyd_width, cyd_height, cyd_board_depth]){
             diff(){
-                cuboid([cyd_width, cyd_height, cyd_depth])
+                cuboid([cyd_width, cyd_height, cyd_board_depth])
                 attach(BOT, BOT, 
                     align = [FRONT+RIGHT, FRONT+LEFT, BACK+RIGHT, BACK+LEFT], 
                     inside = true, 
                     inset = cyd_inset_to_edge_of_screw_hole, 
                     shiftout = epsilon) 
-                cylinder(h = cyd_depth + 2*epsilon, d = cyd_screw_hole_diameter, center = true);
+                cylinder(h = cyd_board_depth + 2*epsilon, d = cyd_screw_hole_diameter, center = true);
             }
             children();
         }
