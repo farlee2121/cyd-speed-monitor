@@ -141,19 +141,19 @@ module wall(){
                     attach(corner,LEFT+BACK, overlap = -case_thickness) 
                     cyd_mount();
 
-                    attach(FRONT, FRONT, align = [TOP+RIGHT], inside = true, overlap = -2)
-                        right(usb_slot_inset_right + usb_slot_width/2)
+                    attach(FRONT, FRONT, align = [TOP+LEFT], inside = true, overlap = -2)
+                        left(usb_slot_inset_right + usb_slot_width/2)
                         fwd(usb_slot_inset_top)
                         usb_slot();
 
-                    attach(RIGHT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
-                        left(sd_slot_inset_from_usb_side + sd_slot_width/2)
+                    attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
+                        right(sd_slot_inset_from_usb_side + sd_slot_width/2)
                         fwd(sd_slot_inset_top)
                         sd_slot();
 
                     attach_part("inside")
-                        attach(RIGHT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
-                        right(cn1_notch_inset_from_usb_side + cn1_notch_width/2)
+                        attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
+                        left(cn1_notch_inset_from_usb_side + cn1_notch_width/2)
                         fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
                         cn1_notch();
                 }
