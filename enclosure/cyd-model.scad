@@ -35,8 +35,7 @@ module cyd_model(){
 
     module board(){
         epsilon = 0.2;
-        // since I'm using BOSL2 I don't need the 2D offset to create rounded corners.
-        // instead it's better to use cube so I have attach points for align and attach
+        // since I'm using BOSL2 I don't need the 2D offset to create rounded corners
         attachable(size = [cyd_width, cyd_height, cyd_depth]){
             diff(){
                 cuboid([cyd_width, cyd_height, cyd_depth])
@@ -69,8 +68,8 @@ module cyd_model(){
     }
     
     module micro_usb(){
-        // https://en.wikipedia.org/wiki/USB-C
-        // https://github.com/MacroMan/openscad-models/blob/main/modules/usb-c-plug.scad
+        // https://en.wikipedia.org/wiki/USB_hardware#micro_connectors
+        // https://en.wikipedia.org/wiki/USB_hardware#micro_connectors
         dimensions = [6.9, 5, 1.85];
         attachable(size = dimensions){
             recolor("silver") 
