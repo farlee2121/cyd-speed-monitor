@@ -51,6 +51,13 @@ sd_inset_from_cyd_usb_side = 31.5;
 sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1.5; 
 sd_slot_inset_top = case_depth - cyd_mount_height;
 
+cn1_notch_width = 7 + 2;
+cn1_notch_height = 8 + (case_depth - cyd_mount_height);
+cn1_notch_depth = 2;
+cn1_notch_inset_from_top = 0;
+cn1_inset_from_cyd_usb_side = 52;
+cn1_notch_inset_from_usb_side = cn1_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1;
+
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
         diff(){
@@ -109,6 +116,14 @@ module sd_slot(){
     }
 }
 
+module cn1_notch(){
+    dim = [cn1_notch_width, cn1_notch_depth, cn1_notch_height];
+    attachable(dim){
+        cuboid(dim);
+        children();
+    }
+}
+
 module wall(){
     // NOTE: I'm forwarding attach points like it was a cube. I'm not sure how to set attach points like it was a tube and I don't need it anyway
     attachable(size = [case_outer_width, case_outer_height, case_depth]){
@@ -132,6 +147,12 @@ module wall(){
                         left(sd_slot_inset_from_usb_side + sd_slot_width/2)
                         fwd(sd_slot_inset_top)
                         sd_slot();
+
+                    attach_part("inside")
+                        attach(RIGHT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
+                        right(cn1_notch_inset_from_usb_side + cn1_notch_width/2)
+                        fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
+                        cn1_notch();
                 }
             }
         }
