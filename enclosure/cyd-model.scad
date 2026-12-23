@@ -6,10 +6,11 @@ $vpd = 192;
 cyd_height = 86;
 cyd_width = 50;
 cyd_board_depth = 1.6;
-cyd_screw_inset = 3.5;
 cyd_screen_depth = 4;
 cyd_screen_height = 69.5;
 cyd_screw_hole_diameter = 3;
+cyd_inset_to_edge_of_screw_hole = 2.75;
+cyd_screw_inset = cyd_inset_to_edge_of_screw_hole + (cyd_screw_hole_diameter/2); //3.5;
 
 sd_card_width = 11; // probably want to give it a bit of margin
 sd_card_height = 1;
