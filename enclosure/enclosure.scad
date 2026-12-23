@@ -38,20 +38,20 @@ case_outer_height = case_inner_height + 2*case_thickness;
 case_rounding = 2;
 cover_depth = 2;
 
-cyd_mount_height = case_depth - cyd_board_depth - (cyd_screen_depth / 2);
+cyd_mount_height = case_depth - cyd_board_depth - (1.5*cyd_screen_depth);
 
 usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
 usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
 usb_inset_from_cyd_right = 9.5;
 usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 1.5;
-usb_slot_inset_top = case_depth - cyd_mount_height - 0.5;
+usb_slot_inset_top = case_depth - cyd_mount_height + (usb_slot_height/2) - .75;
 
 sd_card_width = 11; // probably want to give it a bit of margin
 sd_slot_width = sd_card_width + 3;
 sd_slot_height = 2.5;
 sd_inset_from_cyd_usb_side = 31.5; 
 sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1.5; 
-sd_slot_inset_top = case_depth - cyd_mount_height;
+sd_slot_inset_top = case_depth - cyd_mount_height + (sd_slot_height/2);
 
 cn1_notch_width = 7 + 2;
 cn1_notch_height = 8 + (case_depth - cyd_mount_height);
@@ -144,7 +144,8 @@ module wall(){
                     corner = face1+face2;
                     attach_part("inside")
                     // there's probably a way to make this happen with align, but I'm moving on
-                    attach(corner,LEFT+BACK) 
+                    attach(corner,LEFT+BACK)
+                    fwd((case_depth - cyd_mount_height)/2) 
                     cyd_mount();
                 }
                 attach(FRONT, FRONT, align = [TOP+LEFT], inside = true, overlap = -2)
@@ -170,6 +171,6 @@ module wall(){
 }
 
 bottom() 
-attach(TOP, BOT) ghost() up(case_thickness/2) wall();
+attach(TOP, BOT) up(case_thickness/2) wall();
 
 // cyd_mount();
