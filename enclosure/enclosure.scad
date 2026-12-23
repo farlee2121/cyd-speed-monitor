@@ -89,10 +89,10 @@ module bottom(){
 
 module cyd_mount(){
     margin_past_cyd_screw_hole = 1;
-    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole + case_to_cyd_margin;    
+    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole + case_to_cyd_margin;
+    screw_start_diameter = cyd_screw_diameter - 1;
     // NOTE: our starting reference point is the corner matching with the case
-    // something is off about this math. 0.5 of the hole diameter just didn't appear centered 
-    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.7*cyd_screw_hole_diameter); 
+    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.5*cyd_screw_hole_diameter + 0.5*screw_start_diameter); 
     dim = [thickness, thickness, cyd_mount_height];
     attachable(dim){
         difference(){
@@ -101,7 +101,7 @@ module cyd_mount(){
             //            But the bas difference() module is handling it fine
             cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT], anchor = BACK+LEFT);
             // attach(TOP, TOP, inside = true, overlap = 0.2)
-            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=cyd_screw_diameter - 1, center = true);
+            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=screw_start_diameter, center = true);
         }
         children();
     }
