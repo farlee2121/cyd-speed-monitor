@@ -33,8 +33,8 @@ case_corner_radius = 2; //TODO
 case_to_cyd_margin = 1.5;
 case_inner_width = cyd_width + 2*case_to_cyd_margin;
 case_inner_height = cyd_height + 2*case_to_cyd_margin;
-case_outer_width = case_inner_width + case_thickness;
-case_outer_height = case_inner_height + case_thickness;
+case_outer_width = case_inner_width + 2*case_thickness;
+case_outer_height = case_inner_height + 2*case_thickness;
 case_rounding = 2;
 cover_depth = 2;
 
@@ -170,6 +170,6 @@ module wall(){
 }
 
 bottom() 
-attach(TOP, BOT) wall();
+attach(TOP, BOT) ghost() up(case_thickness/2) wall();
 
 // cyd_mount();
