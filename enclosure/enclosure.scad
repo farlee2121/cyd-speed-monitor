@@ -9,10 +9,11 @@ radar_width = 35;
 radar_depth = 1;
 radar_screw_inset = 1.6;
 radar_screw_hole_diameter = 2;
-radar_screw_mount_diameter = radar_screw_hole_diameter + 2;
+radar_screw_mount_diameter = radar_screw_hole_diameter + 5;
 // the longest screw I have 7mm, but if I make more than a prototype I'd probably get a shorter screw
-radar_screw_depth = 7;
+radar_screw_depth = 6;
 radar_screw_diameter = 2;
+radar_screw_tap_diameter = 2;
 
 cyd_height = 86;
 cyd_width = 50;
@@ -39,6 +40,7 @@ case_rounding = 2;
 cover_depth = 2;
 
 cyd_mount_height = case_depth - cyd_board_depth - (1.5*cyd_screen_depth);
+cyd_mount_screw_tap_diameter = 2;
 
 usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
 usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
@@ -66,7 +68,7 @@ module radar_mount(){
             cylinder(h = radar_screw_depth, d = radar_screw_mount_diameter, center = true)
             attach(BOT, BOT, inside = true, overlap = -0.5)
             // screw hole
-            cylinder(h = radar_screw_depth, d = radar_screw_diameter-1, center = true);
+            cylinder(h = radar_screw_depth, d = radar_screw_tap_diameter, center = true);
         }
         children();
     }
@@ -90,9 +92,8 @@ module bottom(){
 module cyd_mount(){
     margin_past_cyd_screw_hole = 1;
     thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole + case_to_cyd_margin;
-    screw_start_diameter = cyd_screw_diameter - 1;
     // NOTE: our starting reference point is the corner matching with the case
-    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.5*cyd_screw_hole_diameter + 0.5*screw_start_diameter); 
+    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.5*cyd_screw_hole_diameter + 0.5*cyd_mount_screw_tap_diameter); 
     dim = [thickness, thickness, cyd_mount_height];
     attachable(dim){
         difference(){
@@ -101,7 +102,7 @@ module cyd_mount(){
             //            But the bas difference() module is handling it fine
             cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT], anchor = BACK+LEFT);
             // attach(TOP, TOP, inside = true, overlap = 0.2)
-            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=screw_start_diameter, center = true);
+            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=cyd_mount_screw_tap_diameter, center = true);
         }
         children();
     }
