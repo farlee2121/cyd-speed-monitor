@@ -40,7 +40,7 @@ case_rounding = 2;
 cover_depth = 2;
 
 cyd_mount_height = case_depth - cyd_board_depth - (1.5*cyd_screen_depth);
-cyd_mount_screw_tap_diameter = 2.5;
+cyd_mount_screw_tap_diameter = 2.25;
 
 usb_c_height = 3;
 usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
@@ -92,19 +92,19 @@ module bottom(){
 }
 
 module cyd_mount(){
-    margin_past_cyd_screw_hole = 1;
-    thickness = cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole + case_to_cyd_margin;
-    // NOTE: our starting reference point is the corner matching with the case
-    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.5*cyd_screw_hole_diameter + 0.5*cyd_mount_screw_tap_diameter); 
+    margin_past_cyd_screw_hole = 1.5;
+    thickness = case_to_cyd_margin + cyd_inset_to_edge_of_screw_hole + cyd_screw_hole_diameter + margin_past_cyd_screw_hole;
+    // For the life of me I can't figure out why this screw hole is just a bit off. Just adjusted it manually
+    screw_hole_offset = thickness - (margin_past_cyd_screw_hole + 0.5*cyd_screw_hole_diameter) - 0.5; 
     dim = [thickness, thickness, cyd_mount_height];
     attachable(dim){
         difference(){
             // IMPORTANT: For unclear reasons the screw start disappears when the mount is attached to the wall when we're using attach() or the BOSL2 diff()
             //            If you change it to a different color instead of subtracting it, it was in the right spot, just not working as a difference. 
-            //            But the bas difference() module is handling it fine
+            //            But the base difference() module is handling it fine
             cuboid(dim, rounding = thickness/2, edges = [FRONT+RIGHT], anchor = BACK+LEFT);
-            // attach(TOP, TOP, inside = true, overlap = 0.2)
-            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) cylinder(h=cyd_screw_depth, d=cyd_mount_screw_tap_diameter, center = true);
+            translate([screw_hole_offset,-screw_hole_offset,cyd_mount_height/2 - cyd_screw_depth/2 + 0.2]) 
+                cylinder(h=cyd_screw_depth, d=cyd_mount_screw_tap_diameter, center = true);
         }
         children();
     }
