@@ -40,7 +40,7 @@ case_rounding = 2;
 cover_depth = 2;
 
 cyd_mount_height = case_depth - cyd_board_depth - (1.5*cyd_screen_depth);
-cyd_mount_screw_tap_diameter = 2;
+cyd_mount_screw_tap_diameter = 2.5;
 
 usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
 usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
@@ -52,8 +52,8 @@ sd_card_width = 11; // probably want to give it a bit of margin
 sd_slot_width = sd_card_width + 3;
 sd_slot_height = 2.5;
 sd_inset_from_cyd_usb_side = 31.5; 
-sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin - 1.5; 
-sd_slot_inset_top = case_depth - cyd_mount_height + (sd_slot_height/2);
+sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_to_cyd_margin - 1.5; 
+sd_slot_inset_top = case_depth - cyd_mount_height;
 
 cn1_notch_width = 7 + 2;
 cn1_notch_height = 8 + (case_depth - cyd_mount_height);
@@ -118,10 +118,12 @@ module usb_slot(){
 }
 
 module sd_slot(){
-    epsilon = 1;
-    dim = [sd_slot_width, (case_thickness + 2*epsilon), sd_slot_height];
-    attachable(dim){
-        cuboid(dim);
+    inner = [sd_slot_width, sd_slot_height];
+    outer = [sd_slot_width, sd_slot_height + 1.5*(case_depth - cyd_mount_height)];
+    epsilon = 0.2;
+    depth = (case_thickness + 2*epsilon);
+    attachable(size = [each inner, depth], size2 = outer){
+        prismoid(size1 = inner, size2 = outer, h = depth, anchor = CENTER);
         children();
     }
 }
@@ -154,8 +156,9 @@ module wall(){
                     fwd(usb_slot_inset_top)
                     usb_slot();
 
-                attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = -2)
-                    right(sd_slot_inset_from_usb_side + sd_slot_width/2)
+                attach_part("inside")
+                attach(LEFT, BOT, align = TOP+FRONT, inside = true, overlap = 0.1)
+                    left(sd_slot_inset_from_usb_side)
                     fwd(sd_slot_inset_top)
                     sd_slot();
 
@@ -173,5 +176,3 @@ module wall(){
 
 bottom() 
 attach(TOP, BOT) up(case_thickness/2) wall();
-
-// cyd_mount();
