@@ -28,10 +28,10 @@ cyd_board_depth = 1.6;
 
 // Hmm this is the space I need to accomodate the pin connection, but I also need to account for the thickness of the case
 case_depth = 35;
-case_thickness = 3;
+case_thickness = 2;
 case_corner_radius = 2; //TODO
 // the inner margin has to be fairly tight, at least on the sides with the USB and sd card
-case_to_cyd_margin = 1.5;
+case_to_cyd_margin = 1;
 case_inner_width = cyd_width + 2*case_to_cyd_margin;
 case_inner_height = cyd_height + 2*case_to_cyd_margin;
 case_outer_width = case_inner_width + 2*case_thickness;
