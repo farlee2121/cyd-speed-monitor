@@ -55,12 +55,13 @@ sd_inset_from_cyd_usb_side = 31.5;
 sd_slot_inset_from_usb_side = sd_inset_from_cyd_usb_side + case_to_cyd_margin - 1.5; 
 sd_slot_inset_top = case_depth - cyd_mount_height;
 
-cn1_notch_width = 7 + 2;
+cn1_width = 7;
+cn1_notch_width = cn1_width + 2;
 cn1_notch_height = 8 + (case_depth - cyd_mount_height);
-cn1_notch_depth = case_thickness/2;
+cn1_notch_depth = case_thickness*(2/3);
 cn1_notch_inset_from_top = 0;
 cn1_inset_from_cyd_usb_side = 52;
-cn1_notch_inset_from_usb_side = cn1_inset_from_cyd_usb_side + case_thickness + case_to_cyd_margin;
+cn1_notch_inset_from_usb_side = cn1_inset_from_cyd_usb_side + case_to_cyd_margin - 1;
 
 module radar_mount(){
     attachable(h = radar_screw_depth, d = radar_screw_mount_diameter){
@@ -169,7 +170,7 @@ module wall(){
 
                 attach_part("inside")
                     attach(LEFT, FRONT, align = TOP+FRONT, inside = true, overlap = (-cn1_notch_depth/2)+0.2)
-                    left(cn1_notch_inset_from_usb_side)
+                    left(cn1_notch_inset_from_usb_side + cn1_notch_width/2)
                     fwd(cn1_notch_inset_from_top + cn1_notch_height/2 - 0.2)
                     cn1_notch();
             }
