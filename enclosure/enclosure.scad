@@ -42,11 +42,12 @@ cover_depth = 2;
 cyd_mount_height = case_depth - cyd_board_depth - (1.5*cyd_screen_depth);
 cyd_mount_screw_tap_diameter = 2.5;
 
+usb_c_height = 3;
 usb_slot_width = 22; // just going to leave both ports open. 18mm width for both. probably want a bit more margin
-usb_slot_height = 4; // I think usb-c is 3mm, but give it a bit of clearance
+usb_slot_height = 6.5; // I think usb-c is 3mm, but give it a bit of clearance
 usb_inset_from_cyd_right = 9.5;
-usb_slot_inset_right = usb_inset_from_cyd_right + case_thickness + case_to_cyd_margin - 1.5;
-usb_slot_inset_top = case_depth - cyd_mount_height + (usb_slot_height/2) - .75;
+usb_slot_inset_right = usb_inset_from_cyd_right + case_to_cyd_margin - 1.5;
+usb_slot_inset_top = (case_depth - cyd_mount_height) + (usb_c_height/2);
 
 sd_card_width = 11; // probably want to give it a bit of margin
 sd_slot_width = sd_card_width + 3;
@@ -110,10 +111,17 @@ module cyd_mount(){
 }
 
 module usb_slot(){
-    epsilon = 1;
-    dim = [usb_slot_width, (case_thickness + 2*epsilon), usb_slot_height];
-    attachable(dim){
-        cuboid(dim);
+    epsilon = 0.2;
+    inner = [usb_slot_width, usb_slot_height];
+    outer = [usb_slot_width + 2, usb_slot_height + 3];
+    total_depth = (case_thickness + 2*epsilon);
+    level_depth = 0.25*total_depth;
+    attachable(size = [each inner, total_depth], size2 = outer){
+        prismoid(size1 = inner, size2 = outer, h = total_depth - level_depth, anchor = CENTER)
+            // NOTE: a bit of overlap prevents little remaining bits after the
+            //       aggregate shape is subtracted from the enclosure wall
+            attach(BOT, TOP, overlap = 0.1)
+            cuboid([each inner, level_depth + 0.1], anchor = TOP);
         children();
     }
 }
@@ -157,9 +165,10 @@ module wall(){
                     fwd((case_depth - cyd_mount_height)/2) 
                     cyd_mount();
                 }
-                attach(FRONT, FRONT, align = [TOP+LEFT], inside = true, overlap = -2)
-                    left(usb_slot_inset_right + usb_slot_width/2)
-                    fwd(usb_slot_inset_top)
+                attach_part("inside")
+                attach(FRONT, BOT, align = [TOP+LEFT], inside = true, overlap = -0.1)
+                    right(usb_slot_inset_right)
+                    fwd(usb_slot_inset_top - (usb_slot_height / 2))
                     usb_slot();
 
                 attach_part("inside")
