@@ -121,9 +121,14 @@ module sd_slot(){
     inner = [sd_slot_width, sd_slot_height];
     outer = [sd_slot_width, sd_slot_height + 1.5*(case_depth - cyd_mount_height)];
     epsilon = 0.2;
-    depth = (case_thickness + 2*epsilon);
-    attachable(size = [each inner, depth], size2 = outer){
-        prismoid(size1 = inner, size2 = outer, h = depth, anchor = CENTER);
+    total_depth = (case_thickness + 2*epsilon);
+    level_depth = 0.25*total_depth;
+    attachable(size = [each inner, total_depth], size2 = outer){
+        prismoid(size1 = inner, size2 = outer, h = total_depth - level_depth, anchor = CENTER)
+            // NOTE: a bit of overlap prevents little remaining bits after the
+            //       aggregate shape is subtracted from the enclosure wall
+            attach(BOT, TOP, overlap = 0.1)
+            cuboid([each inner, level_depth + 0.1], anchor = TOP);
         children();
     }
 }
@@ -157,7 +162,7 @@ module wall(){
                     usb_slot();
 
                 attach_part("inside")
-                attach(LEFT, BOT, align = TOP+FRONT, inside = true, overlap = 0.1)
+                attach(LEFT, BOT, align = TOP+FRONT, inside = true, overlap = -0.1)
                     left(sd_slot_inset_from_usb_side)
                     fwd(sd_slot_inset_top)
                     sd_slot();
