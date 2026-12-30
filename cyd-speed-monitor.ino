@@ -192,32 +192,61 @@ static bool timeValid() {
   return time(nullptr) > 1688000000;
 }
 
-// Render the current UTC date/time the same way it appears in the log.
-// Puts at most 20 chars into out; returns false when the clock is unset
-static bool formatNow(char *out, size_t len) {
-  if (!timeValid()) return false;
+tm nowUTC(){
   time_t now = time(nullptr);
   struct tm tmUTC;
   gmtime_r(&now, &tmUTC);
+  return tmUTC;
+}
+
+tm nowLocal(){
+  struct tm localNow; 
+  getLocalTime(&localNow);
+  return localNow;
+}
+
+// Render the current UTC date/time the same way it appears in the log.
+// Puts at most 20 chars into out; returns false when the clock is unset
+static bool formatNowForDisplay(char *out, size_t len) {
+  if (!timeValid()) return false;
+  struct tm tmUTC = nowLocal();
   strftime(out, len, "%Y-%m-%d %H:%M:%S", &tmUTC);
   return true;
 }
 
+void setTimezone(String timezone){
+  // SOURCE: https://randomnerdtutorials.com/esp32-ntp-timezones-daylight-saving/
+  // DOC: Timezone options: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
+  Serial.printf("  Setting Timezone to %s\n",timezone.c_str());
+  setenv("TZ",timezone.c_str(),1);  //  Now adjust the TZ.  Clock settings are adjusted to show the new local time
+  tzset();
+}
+
 // return the timestamp or milliseconds from start if the clock wasn't set 
-static std::string getTimestamp() {
+static std::string getTimestampUTC() {
   if (timeValid()) {
+    struct tm now = nowUTC();
     char ts[24];
-    time_t now = time(nullptr);
-    struct tm tmUTC;
-    gmtime_r(&now, &tmUTC);
-    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &tmUTC);
+    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &now);
     return std::string(ts);
   } else {
     return std::string("ms="+std::to_string(millis()));
   }
 }
 
-#define SPEED_HISTORY_HEADER "timestamp, km/h, mph, target number, distance (meters), x, y"
+static std::string getTimestamp() {
+  if (timeValid()) {
+    struct tm localNow = nowLocal();
+    char ts[24];
+    // We're not writing UTC, so don't include the Z at the end, which would suggest it's ISO 8601
+    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &localNow);
+    return std::string(ts);
+  } else {
+    return std::string("ms="+std::to_string(millis()));
+  }
+}
+
+#define SPEED_HISTORY_HEADER "Local time, km/h, mph, target number, distance (meters), x, y, timestamp utc"
 void ensureSpeedHistoryFile(){
   if(!sdOk) return;
   if(sd.exists(SPEED_HISTORY_FILENAME)){
@@ -252,7 +281,9 @@ void sdLog(RadarTarget &target) {
   f.print(", ");
   f.print(target.x);
   f.print(", ");
-  f.println(target.y);
+  f.print(target.y);
+  f.print(", ");
+  f.println(getTimestampUTC().c_str());
   // I think close is suppose to flush, but I'm seeing significant delay in record writes
   f.flush(); 
   f.close();
@@ -359,6 +390,8 @@ void setup() {
   if (readWifiConfig()) {
     lastSyncMs = millis();
     set_dot(dotNet, syncNow());
+    // probably want to fetch the timezone from settings on the SD card or such.
+    setTimezone("CST6CDT,M3.2.0,M11.1.0");
   } else {
     Serial.println("No WiFi credentials -- using ms from boot as timestamp.");
   }
@@ -396,7 +429,7 @@ void loop() {
   // On-screen clock: refresh the label only when the second changes.
   static char lastClockText[20] = "";
   char clockText[20];
-  if (formatNow(clockText, sizeof(clockText))) {
+  if (formatNowForDisplay(clockText, sizeof(clockText))) {
     if (strcmp(clockText, lastClockText) != 0) {
       strcpy(lastClockText, clockText);
       lv_label_set_text(lblClock, clockText);
