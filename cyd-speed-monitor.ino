@@ -81,29 +81,6 @@ static void build_ui() {
   lv_obj_t *scr = lv_scr_act();
   lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
 
-  // Radar information
-  lblName = lv_label_create(scr);
-  lv_obj_align(lblName, LV_ALIGN_TOP_LEFT, 5, 5);
-  lv_obj_set_style_text_color(lblName, lv_color_hex(0x88AAFF), 0);
-  lv_label_set_text(lblName, "...");
-
-  lblFw = lv_label_create(scr);
-  lv_obj_align(lblFw, LV_ALIGN_TOP_LEFT, 5, 25);
-  lv_obj_set_style_text_color(lblFw, lv_color_hex(0x5577AA), 0);
-  lv_label_set_text(lblFw, "fw: ?");
-
-  lblMac = lv_label_create(scr);
-  lv_obj_align(lblMac, LV_ALIGN_TOP_LEFT, 5, 45);
-  lv_obj_set_style_text_color(lblMac, lv_color_hex(0x5577AA), 0);
-  lv_label_set_text(lblMac, "mac: ?");
-
-  // clock-sync indicator
-  lv_obj_t *lblNet = lv_label_create(scr);
-  lv_obj_set_style_text_color(lblNet, lv_color_hex(0xAAAAAA), 0);
-  lv_label_set_text(lblNet, "Clock");
-  lv_obj_align(lblNet, LV_ALIGN_TOP_RIGHT, -34, 5);
-  dotNet = make_dot(scr, LV_ALIGN_TOP_RIGHT, -16, 7);
-
   // Radar output
   lblTarget = lv_label_create(scr);
   lv_obj_set_width(lblTarget, screenWidth - 20);
@@ -120,19 +97,26 @@ static void build_ui() {
   lv_obj_set_style_text_color(lblClock, lv_color_hex(0xAACCFF), 0);
   lv_label_set_text(lblClock, "----:--:--  --");
 
+  // clock-sync indicator
+  lv_obj_t *lblNet = lv_label_create(scr);
+  lv_obj_set_style_text_color(lblNet, lv_color_hex(0xAAAAAA), 0);
+  lv_label_set_text(lblNet, "Clock/wifi");
+  lv_obj_align(lblNet, LV_ALIGN_TOP_LEFT, 22, 5);
+  dotNet = make_dot(scr, LV_ALIGN_TOP_LEFT, 5, 5);
+
   // SD connection status
   lv_obj_t *lblSd = lv_label_create(scr);
   lv_obj_set_style_text_color(lblSd, lv_color_hex(0xAAAAAA), 0);
   lv_label_set_text(lblSd, "SD");
-  lv_obj_align(lblSd, LV_ALIGN_BOTTOM_LEFT, 22, -6);
-  dotSd = make_dot(scr, LV_ALIGN_BOTTOM_LEFT, 5, -6);
+  lv_obj_align(lblSd, LV_ALIGN_TOP_LEFT, 157, 5);
+  dotSd = make_dot(scr, LV_ALIGN_TOP_LEFT, 140, 5);
 
   // Radar connection status
   lv_obj_t *lblRad = lv_label_create(scr);
   lv_obj_set_style_text_color(lblRad, lv_color_hex(0xAAAAAA), 0);
-  lv_label_set_text(lblRad, "RADAR");
-  lv_obj_align(lblRad, LV_ALIGN_BOTTOM_RIGHT, -30, -6);
-  dotRadar = make_dot(scr, LV_ALIGN_BOTTOM_RIGHT, -12, -6);
+  lv_label_set_text(lblRad, "Radar");
+  lv_obj_align(lblRad, LV_ALIGN_TOP_LEFT, 247, 5);
+  dotRadar = make_dot(scr, LV_ALIGN_TOP_LEFT, 230, 5);
 }
 
 static char wifiSsid[33] = "";   // 802.11 SSIDs are <= 32 octets
@@ -389,10 +373,6 @@ void setup() {
     Serial.println("LD2451 not responding -- check TX/RX wiring and power.");
   }
   set_dot(dotRadar, radarOk);
-
-  lv_label_set_text_fmt(lblName, "%s", ld2451.getNameString());
-  lv_label_set_text_fmt(lblFw, "fw: %s", radarOk ? fw : "no reply");
-  lv_label_set_text_fmt(lblMac, "mac: %s", radarOk ? mac : "no reply");
   lv_label_set_text(lblTarget, "No Target");
 }
 
