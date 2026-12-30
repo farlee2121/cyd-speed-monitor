@@ -15,8 +15,9 @@ using namespace esphome::ld245x;
 #define RADAR_RX 22   // radar TX -> this pin (P3 header, pin 2)
 #define RADAR_TX 27   // radar RX -> this pin (CN1 header, pin 2)
 #define SD_CS 5
-#define LOG_FILENAME "/speed.log"
+#define SPEED_HISTORY_FILENAME "/speed-history.csv"
 #define WIFI_FILENAME "/wifi.txt"
+#define KPH_to_MPH(mph) (mph*0.6213712)
 
 // How often to rejoin WiFi and re-sync the clock. 6 hours keeps the ESP32's
 // internal-clock drift to roughly a second at most.
@@ -209,29 +210,58 @@ static bool formatNow(char *out, size_t len) {
   return true;
 }
 
-// Emit the timestamp prefix for a log line: ISO-8601 UTC when the clock is
-// set, otherwise a ms-since-boot marker so the log stays unambiguous.
-static void logTimestamp(FsFile &f) {
+// return the timestamp or milliseconds from start if the clock wasn't set 
+static std::string getTimestamp() {
   if (timeValid()) {
     char ts[24];
     time_t now = time(nullptr);
     struct tm tmUTC;
     gmtime_r(&now, &tmUTC);
     strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &tmUTC);
-    f.print(ts);
+    return std::string(ts);
   } else {
-    f.print("ms=");
-    f.print(millis());
+    return std::string("ms="+std::to_string(millis()));
   }
 }
 
-void sdLog(const char *line) {
+#define SPEED_HISTORY_HEADER "timestamp, km/h, mph, target number, distance (meters), x, y"
+void ensureSpeedHistoryFile(){
+  if(!sdOk) return;
+  if(sd.exists(SPEED_HISTORY_FILENAME)){
+    Serial.println("[SD] speed log file already exists");
+  }
+  else{
+    FsFile f = sd.open(SPEED_HISTORY_FILENAME, O_WRONLY | O_CREAT | O_APPEND);
+    if(!f) {
+      Serial.println("[SD] failed to create history file");
+      return;
+    }
+    f.println(SPEED_HISTORY_HEADER);
+    f.flush();
+    f.close();
+    Serial.print("Wrote csv headers: "); Serial.println(SPEED_HISTORY_HEADER);
+  }
+}
+
+void sdLog(RadarTarget &target) {
   if (!sdOk) return;
-  FsFile f = sd.open(LOG_FILENAME, O_WRONLY | O_CREAT | O_APPEND);
+  FsFile f = sd.open(SPEED_HISTORY_FILENAME, O_WRONLY | O_CREAT | O_APPEND);
   if (!f) return;
-  logTimestamp(f);
+  f.print(getTimestamp().c_str());
   f.print(", ");
-  f.println(line);
+  f.print(target.v);
+  f.print(", ");
+  f.print(KPH_to_MPH(target.v));
+  f.print(", ");
+  f.print(target.id);
+  f.print(", ");
+  f.print(target.d);
+  f.print(", ");
+  f.print(target.x);
+  f.print(", ");
+  f.println(target.y);
+  // I think close is suppose to flush, but I'm seeing significant delay in record writes
+  f.flush(); 
   f.close();
 }
 
@@ -312,6 +342,7 @@ void setup() {
     Serial.print("SD card mounted (fs type ");
     Serial.print(sd.vol()->fatType());
     Serial.println(").");   // exFAT shows as its own fatType code
+    ensureSpeedHistoryFile();
   } else {
     Serial.println("SD card mount failed!");
   }
@@ -393,7 +424,7 @@ void loop() {
       text += target.format();
       text += '\n';
       Serial.println(target.format().c_str());
-      sdLog(target.format().c_str());
+      sdLog(target);
     }
     if (text != lastShown) {
       lastShown = text;
