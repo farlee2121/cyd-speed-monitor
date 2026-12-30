@@ -393,6 +393,7 @@ void setup() {
   lv_label_set_text_fmt(lblName, "%s", ld2451.getNameString());
   lv_label_set_text_fmt(lblFw, "fw: %s", radarOk ? fw : "no reply");
   lv_label_set_text_fmt(lblMac, "mac: %s", radarOk ? mac : "no reply");
+  lv_label_set_text(lblTarget, "No Target");
 }
 
 void loop() {
