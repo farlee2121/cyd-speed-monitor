@@ -35,6 +35,15 @@ static uint8_t *drawBuf2 = nullptr;
 
 static uint32_t my_tick_cb(void) { return millis(); }
 
+unsigned long abs_diff(unsigned long a, unsigned long b){
+  if (a > b){
+    return (a - b);
+  }
+  else {
+    return (b - a);
+  }
+}
+
 void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
   uint32_t w = area->x2 - area->x1 + 1;
   uint32_t h = area->y2 - area->y1 + 1;
@@ -296,7 +305,9 @@ static void resyncIfDue() {
   set_dot(dotNet, ok);
 }
 
-static String lastShown;   // skip redraw when unchanged
+static std::string lastShown;   // skip redraw when unchanged
+static unsigned long lastTargetUpdateTime = 0;
+static long delayClearAfterLastTargetUpdateMilliseconds = 3000;
 static bool showingTargets = false;
 
 void setup() {
@@ -400,20 +411,22 @@ void loop() {
       showingTargets = true;
       lastShown = "";   // force redraw
     }
-    String text;
     int nr = ld2451.getNrValidTargets();
     while (0 < nr--) {
       auto target = ld2451.getTarget(nr);
-      text += target.format();
-      text += '\n';
-      Serial.println(target.format().c_str());
+      if(nr == 0){
+        std::string text = std::to_string(std::lround(KPH_to_MPH(abs(target.v)))) + "mph";
+        // for the moment, just writing one target. I'd like to show the other targets nearby in smaller text, but I'll need to learn more lvgl for that
+        if (text != lastShown) {
+          lastShown = text;
+          lv_label_set_text(lblTarget, text.c_str());
+        }
+      }
+      Serial.print(getTimestamp().c_str()); Serial.println(target.format().c_str());
       sdLog(target);
     }
-    if (text != lastShown) {
-      lastShown = text;
-      lv_label_set_text(lblTarget, text.c_str());
-    }
-  } else if (showingTargets) {
+    lastTargetUpdateTime = millis();
+  } else if (showingTargets && abs_diff(millis(),lastTargetUpdateTime) > delayClearAfterLastTargetUpdateMilliseconds) {
     showingTargets = false;
     lv_label_set_text(lblTarget, "No Targets");
   }
