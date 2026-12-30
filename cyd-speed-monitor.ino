@@ -360,6 +360,8 @@ void setup() {
   ld2451.beginConfigurationSession();
   ld2451.queryFirmwareVersion();
   ld2451.queryMacAddress();
+  ld2451.setBluetoothEnabled(false);
+  ld2451.rebootModule();
   ld2451.endConfigurationSession();
 
   const char *fw = ld2451.getFirmwareString();
